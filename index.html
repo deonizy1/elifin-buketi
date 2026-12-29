@@ -1,0 +1,1808 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="author" content="Furkan">
+    <title>Elifin Buketi</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=JetBrains+Mono:wght@400;700&family=Open+Sans:ital,wght@0,500;0,600;0,700;1,600;1,700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #fa62a8;
+            --accent-rgb: 250, 98, 168;
+            --accent-soft: #fff0f6;
+            --vignette-inner: rgba(250, 98, 168, 0.08);
+        }
+        html, body {
+            background-color: #050505;
+            color: #bebebe;
+            font-family: 'Open Sans', sans-serif;
+            overflow: hidden;
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            z-index: 1;
+            cursor: grab;
+        }
+        canvas:active {
+            cursor: grabbing;
+        }
+        .font-mono-code {
+            font-family: 'JetBrains Mono', 'Consolas', monospace;
+        }
+        .font-title {
+            font-family: 'Open Sans', sans-serif;
+        }
+        .font-signature {
+            font-family: 'Dancing Script', cursive;
+        }
+        .safe-top {
+            top: calc(env(safe-area-inset-top, 0px) + 14px);
+        }
+        .safe-bottom-bar {
+            bottom: calc(env(safe-area-inset-bottom, 0px) + 34px);
+        }
+        .safe-corner-bottom-left {
+            bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+            left: calc(env(safe-area-inset-left, 0px) + 12px);
+        }
+        .safe-corner-bottom-right {
+            bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+            right: calc(env(safe-area-inset-right, 0px) + 12px);
+        }
+        .ui-glass {
+            background-color: rgba(10, 10, 12, 0.88);
+            -webkit-backdrop-filter: blur(12px);
+            backdrop-filter: blur(12px);
+        }
+        .accent-text {
+            color: var(--accent);
+        }
+        .accent-border {
+            border-color: var(--accent);
+        }
+        .accent-border-soft {
+            border-color: rgba(var(--accent-rgb), 0.55);
+        }
+        .accent-glow {
+            box-shadow: 0 0 20px rgba(var(--accent-rgb), 0.35);
+        }
+        .accent-pill-active {
+            border-color: var(--accent) !important;
+            background-color: rgba(var(--accent-rgb), 0.18) !important;
+            color: #ffffff !important;
+        }
+        .cinematic-enter {
+            animation: cinematicReveal 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        @keyframes cinematicReveal {
+            0% {
+                opacity: 0;
+                transform: scale(1.12);
+                filter: brightness(0.4) blur(6px);
+            }
+            100% {
+                opacity: 1;
+                transform: scale(1);
+                filter: brightness(1) blur(0);
+            }
+        }
+        input[type=range] {
+            -webkit-appearance: none;
+            background: rgba(255, 255, 255, 0.15);
+            height: 4px;
+            border-radius: 2px;
+            outline: none;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: var(--accent);
+            cursor: pointer;
+            box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.8);
+        }
+        .eq-bar {
+            width: 2.5px;
+            height: 4px;
+            border-radius: 999px;
+            background: var(--accent);
+            transition: height 0.14s ease;
+        }
+        .eq-active .eq-bar {
+            animation: eqBounce 0.9s ease-in-out infinite;
+        }
+        .eq-active .eq-bar:nth-child(2) { animation-delay: 0.18s; }
+        .eq-active .eq-bar:nth-child(3) { animation-delay: 0.36s; }
+        .eq-active .eq-bar:nth-child(4) { animation-delay: 0.54s; }
+        @keyframes eqBounce {
+            0%, 100% { height: 4px; opacity: 0.6; }
+            50% { height: 14px; opacity: 1; }
+        }
+        #focusVignette {
+            background: radial-gradient(circle at center, var(--vignette-inner) 0%, rgba(0, 0, 0, 0) 42%, rgba(0, 0, 0, 0.62) 100%);
+        }
+        .ui-hidden .hide-in-photo {
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
+    </style>
+</head>
+<body class="relative w-full h-full bg-[#050505]">
+
+    <!-- Ana Render Canvas -->
+    <canvas id="sceneCanvas"></canvas>
+
+    <!-- Odak / Derinlik Vinyet Katmanı -->
+    <div id="focusVignette" class="fixed inset-0 pointer-events-none z-10 hidden transition-opacity duration-500"></div>
+
+    <!-- Üst Orta Başlık -->
+    <div class="hide-in-photo fixed safe-top left-1/2 -translate-x-1/2 pointer-events-none z-30 w-full px-4 text-center transition-opacity duration-300">
+        <h1 id="mainTitle" class="font-title italic accent-text text-sm sm:text-xl font-bold tracking-wide" style="text-shadow: 0 0 16px rgba(var(--accent-rgb), 0.75);">
+            Başarılarının devamı dileğiyle bir hediye
+        </h1>
+    </div>
+
+    <!-- Yükleniyor Ekranı -->
+    <div id="loading" class="fixed inset-0 bg-[#050505] flex flex-col items-center justify-center z-50 transition-opacity duration-500">
+        <div class="accent-text text-sm font-semibold tracking-wider animate-pulse">Buket hazırlanıyor...</div>
+        <div class="text-[#828282] text-xs mt-2">Sahne ve detaylar yükleniyor</div>
+    </div>
+
+    <!-- Alt Orta Kontrol Butonları -->
+    <div class="hide-in-photo fixed safe-bottom-bar left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center justify-center gap-2 px-3 w-full max-w-[680px] transition-opacity duration-300">
+        <button id="btnElifled" type="button" class="ui-glass accent-border accent-text accent-glow px-4 py-2.5 rounded-full border-2 text-xs sm:text-sm font-semibold tracking-wide hover:bg-white/10 active:scale-95 transition">
+            elifled mod: açık
+        </button>
+        <button id="btnMusic" type="button" class="ui-glass px-3.5 py-2.5 rounded-full border border-white/35 text-white/90 text-xs sm:text-sm font-semibold tracking-wide hover:bg-white/10 active:scale-95 transition flex items-center gap-2">
+            <span id="btnMusicLabel">müzik: kapalı</span>
+            <span id="miniEq" class="hidden items-end gap-[2px] h-3.5">
+                <span class="eq-bar"></span>
+                <span class="eq-bar"></span>
+                <span class="eq-bar"></span>
+                <span class="eq-bar"></span>
+            </span>
+        </button>
+        <button id="btnMenu" type="button" class="ui-glass px-3.5 py-2.5 rounded-full border border-white/35 text-white/90 text-xs sm:text-sm font-semibold tracking-wide hover:bg-white/10 active:scale-95 transition">
+            Menü
+        </button>
+        <button id="btnReset" type="button" class="ui-glass px-3.5 py-2.5 rounded-full border border-white/30 text-white/80 text-xs sm:text-sm font-semibold tracking-wide hover:bg-white/10 active:scale-95 transition">
+            Sıfırla
+        </button>
+        <button id="btnNote" type="button" class="ui-glass accent-border-soft accent-text px-3.5 py-2.5 rounded-full border text-xs sm:text-sm font-semibold tracking-wide hover:bg-white/10 active:scale-95 transition">
+            Not
+        </button>
+    </div>
+
+    <!-- Fotoğraf Modundan Çıkış Butonu -->
+    <button id="btnExitPhotoMode" type="button" class="hidden fixed safe-top right-3 z-50 ui-glass accent-border-soft accent-text px-3.5 py-1.5 rounded-full border text-xs font-semibold tracking-wide shadow-[0_6px_20px_rgba(0,0,0,0.7)] hover:bg-white/10 transition">
+        Ekranı göster (H)
+    </button>
+
+    <!-- Hediye Notu Kartı -->
+    <div id="noteCard" class="hide-in-photo fixed safe-top right-3 z-50 hidden w-[min(92vw,300px)] rounded-2xl ui-glass accent-border-soft border p-4 text-xs shadow-[0_12px_36px_rgba(0,0,0,0.85)]">
+        <div class="flex items-center justify-between mb-2">
+            <span class="italic font-semibold accent-text tracking-wide">Küçük bir not</span>
+            <button id="btnCloseNote" type="button" class="text-white/60 hover:text-white px-1.5 py-0.5 rounded">Kapat</button>
+        </div>
+        <textarea id="noteText" rows="3" class="w-full rounded-xl bg-white/5 border border-white/15 p-2.5 text-white/90 text-xs focus:outline-none focus:border-white/40 resize-none">TYT 69 net için tebrikler, devamı gelsin! Başarıların hep böyle parlasın.</textarea>
+        <div class="mt-2.5 flex items-center justify-between text-[10px] text-white/55">
+            <span class="px-2 py-0.5 rounded-full accent-border-soft accent-text border bg-white/5 font-semibold">28 Aralık 2026</span>
+            <span class="font-signature text-sm text-white/75">Furkan</span>
+        </div>
+    </div>
+
+    <!-- Etkileşim Menüsü -->
+    <div id="controlsMenu" class="hide-in-photo fixed bottom-24 left-1/2 -translate-x-1/2 z-50 hidden w-[min(92vw,360px)] max-h-[65vh] overflow-y-auto rounded-2xl ui-glass accent-border-soft border p-4 shadow-[0_12px_40px_rgba(0,0,0,0.85)]">
+        <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-semibold tracking-wide accent-text">Ayarlar</span>
+            <button id="btnCloseMenu" type="button" class="text-xs text-white/60 hover:text-white px-2 py-0.5 rounded">Kapat</button>
+        </div>
+
+        <div class="space-y-3 text-xs">
+            <div>
+                <div class="flex justify-between text-white/80 mb-1">
+                    <span>Açıklık</span>
+                    <span id="bloomVal" class="accent-text font-semibold">98%</span>
+                </div>
+                <input id="bloomSlider" type="range" min="0.45" max="1.15" step="0.01" value="0.98" class="w-full">
+            </div>
+
+            <div>
+                <div class="flex justify-between text-white/80 mb-1">
+                    <span>Esinti</span>
+                    <span id="breezeVal" class="accent-text font-semibold">25%</span>
+                </div>
+                <input id="breezeSlider" type="range" min="0" max="1" step="0.05" value="0.25" class="w-full">
+            </div>
+
+            <div>
+                <div class="flex items-center justify-between text-white/80 mb-1">
+                    <span>Ambiyans ışığı</span>
+                    <div class="flex items-center gap-2">
+                        <span id="lightVal" class="accent-text font-semibold">100%</span>
+                        <button id="btnAmbientToggle" type="button" class="px-2 py-0.5 rounded-full accent-pill-active border text-[11px] font-semibold">Açık</button>
+                    </div>
+                </div>
+                <input id="lightSlider" type="range" min="0.4" max="1.8" step="0.05" value="1.0" class="w-full">
+            </div>
+
+            <div>
+                <div class="text-white/80 mb-1.5">Kamera açısı</div>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button data-cam="lily" type="button" class="cam-btn px-2 py-1.5 rounded-lg border border-white/20 text-white/80 hover:bg-white/10">Lilyum</button>
+                    <button data-cam="top" type="button" class="cam-btn px-2 py-1.5 rounded-lg border border-white/20 text-white/80 hover:bg-white/10">Tepe</button>
+                    <button data-cam="ribbon" type="button" class="cam-btn px-2 py-1.5 rounded-lg border border-white/20 text-white/80 hover:bg-white/10">Kurdele</button>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between pt-0.5">
+                <span class="text-white/80">Dönüş</span>
+                <button id="btnAutoRotate" type="button" class="px-3 py-1.5 rounded-full accent-pill-active border font-semibold">Açık</button>
+            </div>
+
+            <div class="flex items-center justify-between">
+                <span class="text-white/80">Kelebek takibi</span>
+                <button id="btnCallButterfly" type="button" class="px-3 py-1.5 rounded-full border border-white/25 text-white/75 font-semibold">Kapalı</button>
+            </div>
+
+            <div class="flex items-center justify-between">
+                <span class="text-white/80">Yaprak dökümü</span>
+                <button id="btnPetalsRain" type="button" class="px-3 py-1.5 rounded-full border border-white/25 text-white/75 font-semibold">Kapalı</button>
+            </div>
+
+            <div class="flex items-center justify-between">
+                <span class="text-white/80">Kenar gölgesi</span>
+                <button id="btnFocusMode" type="button" class="px-3 py-1.5 rounded-full border border-white/25 text-white/75 font-semibold">Kapalı</button>
+            </div>
+
+            <div class="flex items-center justify-between">
+                <span class="text-white/80">Müzik hızı</span>
+                <div class="flex gap-1">
+                    <button data-tempo="calm" type="button" class="tempo-btn px-2.5 py-1 rounded-full accent-pill-active border font-semibold">Sakin</button>
+                    <button data-tempo="flow" type="button" class="tempo-btn px-2.5 py-1 rounded-full border border-white/20 text-white/75">Akıcı</button>
+                </div>
+            </div>
+
+            <div>
+                <div class="text-white/80 mb-1.5">Renk teması</div>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button data-palette="classic" type="button" class="palette-btn px-2 py-1.5 rounded-lg accent-pill-active border font-semibold">Klasik</button>
+                    <button data-palette="lavender" type="button" class="palette-btn px-2 py-1.5 rounded-lg border border-white/20 text-white/75 hover:bg-white/10">Lila</button>
+                    <button data-palette="sunset" type="button" class="palette-btn px-2 py-1.5 rounded-lg border border-white/20 text-white/75 hover:bg-white/10">Gün batımı</button>
+                </div>
+            </div>
+
+            <div>
+                <div class="text-white/80 mb-1.5">Işık tonu</div>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button data-mood="pure" type="button" class="mood-btn px-2 py-1.5 rounded-lg accent-pill-active border font-semibold">Saf beyaz</button>
+                    <button data-mood="rose" type="button" class="mood-btn px-2 py-1.5 rounded-lg border border-white/20 text-white/75 hover:bg-white/10">Pembe sis</button>
+                    <button data-mood="dream" type="button" class="mood-btn px-2 py-1.5 rounded-lg border border-white/20 text-white/75 hover:bg-white/10">Rüya</button>
+                </div>
+            </div>
+
+            <div class="pt-1 border-t border-white/10 grid grid-cols-2 gap-2">
+                <button id="btnPhotoMode" type="button" class="py-2 rounded-xl border border-white/25 bg-white/5 text-white/85 font-semibold hover:bg-white/10 active:scale-[0.98] transition">
+                    Ekranı temizle (H)
+                </button>
+                <button id="btnDownloadPng" type="button" class="py-2 rounded-xl accent-border-soft accent-text border bg-white/5 font-semibold hover:bg-white/10 active:scale-[0.98] transition">
+                    PNG indir
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sağ Alt İmza (3 Tıkla Gizli Fotoğraf) -->
+    <button id="btnMadeByFurkan" type="button" class="hide-in-photo fixed safe-corner-bottom-right z-40 font-signature text-base sm:text-lg text-white/65 hover:text-white transition cursor-pointer select-none max-w-[45vw] truncate leading-none">
+        made by Furkan
+    </button>
+
+    <!-- Sol Alt Küçük Not -->
+    <div class="hide-in-photo fixed safe-corner-bottom-left z-40 font-signature text-sm sm:text-base text-white/55 pointer-events-none select-none max-w-[45vw] truncate leading-none">
+        from Furkan to Elif
+    </div>
+
+    <!-- Gizli Fotoğraf Katmanı -->
+    <div id="secretPhotoModal" class="fixed inset-0 z-50 hidden bg-black/92 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="relative max-w-[92vw] max-h-[88vh] flex flex-col items-center">
+            <button id="btnCloseSecretPhoto" type="button" class="self-end mb-2 px-4 py-1.5 rounded-full bg-black/85 accent-border-soft border text-white text-xs font-semibold tracking-wide hover:bg-white/10 active:scale-95 transition">
+                Kapat
+            </button>
+            <img id="secretPhotoImg" src="furkan.jpg" alt="Furkan" class="max-h-[78vh] w-auto rounded-2xl border border-white/20 shadow-[0_0_40px_rgba(0,0,0,0.9)] object-contain">
+            <div id="secretPhotoFallback" class="hidden max-w-[360px] rounded-2xl bg-black/85 accent-border-soft border p-6 text-center text-white/90">
+                <div class="font-signature accent-text text-xl mb-2">made by Furkan</div>
+                <p class="text-xs text-white/75 leading-relaxed">
+                    Fotoğraf bulunamadı. <span class="text-white font-semibold">index.html</span> ile aynı klasöre <span class="text-white font-semibold">furkan.jpg</span> dosyasını koyman yeterli.
+                </p>
+            </div>
+        </div>
+    </div>
+
+<script>
+const CONFIG = {
+    BACKGROUND: [5, 5, 5],
+    SEED: 4,
+    LILY_RINGS: [[3, 27.0, 30.0], [6, 70.0, 0.0]],
+    LILY_LENGTH: 1.22,
+    PETAL_WIDTH: 0.33,
+    SEPAL_WIDTH: 0.22,
+    DEW_PER_PETAL: 4,
+    ROSE_SIZE: 0.43,
+    ROSE_CREAM_RATIO: 0.40,
+    LEAF_COUNT: 26,
+    LILY_BLOOM: [0.97, 0.991, 0.998, 0.951, 0.957, 0.998, 0.984, 1.0, 0.951],
+
+    BUTTERFLY: true,
+    BUTTERFLY_SPAN: 1.35,
+    BUTTERFLY_AT: [1.243, 2.504, 1.598],
+    BUTTERFLY_HEADING: [0.873, -0.155, -0.463],
+    BUTTERFLY_WINGS: -15.6,
+
+    TURN: 81.933,
+    CAMERA_TILT: 30.0,
+    CAMERA_DISTANCE: 17.0,
+    VIEW_WIDTH: 6.7,
+    CENTER_HEIGHT: 1.05,
+
+    CHAR_SIZE: 6,
+    LINE_HEIGHT: 0.95,
+    CELL_FILL: 0.56,
+    BRIGHTNESS: 1.25,
+    OUTLINE: 0.55,
+
+    LILY_WHITE: [255, 242, 248], LILY_PINK: [250, 98, 168], LILY_DEEP: [214, 14, 100],
+    LILY_SPOT: [122, 0, 44], LILY_THROAT: [190, 216, 84],
+    PETAL_SHADOW: [236, 128, 184],
+    FILAMENT_COLOR: [224, 226, 172], ANTHER_COLOR: [164, 60, 16], STIGMA_COLOR: [150, 70, 110],
+    ROSE_PINK: [244, 150, 150], ROSE_PINK_DARK: [128, 34, 52],
+    ROSE_CREAM: [250, 230, 188], ROSE_CREAM_DARK: [146, 98, 56],
+    LEAF_LIGHT: [104, 158, 74], LEAF_DARK: [16, 46, 26],
+    PAPER_LIGHT: [246, 164, 184], PAPER_DARK: [150, 62, 92],
+    RIBBON_LIGHT: [255, 236, 226], RIBBON_DARK: [176, 120, 124],
+    MORPHO_LIGHT: [120, 222, 255], MORPHO_BLUE: [26, 120, 246], MORPHO_EDGE: [22, 34, 84],
+};
+
+const PALETTES = {
+    classic: {
+        css: {
+            accent: '#fa62a8',
+            accentRgb: '250, 98, 168',
+            accentSoft: '#fff0f6',
+            vignetteInner: 'rgba(250, 98, 168, 0.08)'
+        },
+        particles: {
+            glowA: [250, 98, 168],
+            glowB: [255, 245, 250],
+            petal: [250, 98, 168],
+            burstA: '#fa62a8',
+            burstB: '#fff0f6'
+        },
+        colors: {
+            LILY_WHITE: [255, 242, 248], LILY_PINK: [250, 98, 168], LILY_DEEP: [214, 14, 100],
+            ROSE_PINK: [244, 150, 150], ROSE_PINK_DARK: [128, 34, 52],
+            PAPER_LIGHT: [246, 164, 184], PAPER_DARK: [150, 62, 92]
+        }
+    },
+    lavender: {
+        css: {
+            accent: '#c084fc',
+            accentRgb: '192, 132, 252',
+            accentSoft: '#f5efff',
+            vignetteInner: 'rgba(168, 85, 247, 0.12)'
+        },
+        particles: {
+            glowA: [192, 132, 252],
+            glowB: [139, 92, 246],
+            petal: [192, 132, 252],
+            burstA: '#c084fc',
+            burstB: '#ede9fe'
+        },
+        colors: {
+            LILY_WHITE: [248, 242, 255], LILY_PINK: [192, 132, 252], LILY_DEEP: [126, 34, 206],
+            ROSE_PINK: [216, 180, 254], ROSE_PINK_DARK: [88, 28, 135],
+            PAPER_LIGHT: [216, 180, 254], PAPER_DARK: [107, 33, 168]
+        }
+    },
+    sunset: {
+        css: {
+            accent: '#fb923c',
+            accentRgb: '251, 146, 60',
+            accentSoft: '#fff7ed',
+            vignetteInner: 'rgba(249, 115, 22, 0.14)'
+        },
+        particles: {
+            glowA: [251, 146, 60],
+            glowB: [244, 63, 94],
+            petal: [251, 146, 60],
+            burstA: '#fb923c',
+            burstB: '#fde68a'
+        },
+        colors: {
+            LILY_WHITE: [255, 247, 237], LILY_PINK: [251, 146, 60], LILY_DEEP: [225, 29, 72],
+            ROSE_PINK: [253, 186, 116], ROSE_PINK_DARK: [154, 52, 18],
+            PAPER_LIGHT: [254, 215, 170], PAPER_DARK: [180, 83, 9]
+        }
+    }
+};
+
+const EMPTY_M = 0, LILY_M = 1, STAMEN_M = 2, ROSE_M = 3, LEAF_M = 4, PAPER_M = 5, RIBBON_M = 6, WING_M = 7, DEW_M = 8;
+
+const TOKENS = [
+    [" ", " ", " "],
+    ["elif", "elif", "elif"],
+    ["i;", "ij", "01"],
+    ["elif", "elif", "elif"],
+    [";,", "leaf;", "leaf()"],
+    [":;", "wrap=", "paper[]="],
+    ["=-", "bow()", "ribbon[]"],
+    ["\\/", "elif", "morpho{}"],
+    ["o", "o", "@"],
+];
+
+const TAU = Math.PI * 2;
+const GOLDEN = Math.PI * (3.0 - Math.sqrt(5.0));
+const DOME_CENTER = [0.0, -0.45, 0.0];
+
+function normVec(v) {
+    const len = Math.hypot(v[0], v[1], v[2]) || 1e-9;
+    return [v[0] / len, v[1] / len, v[2] / len];
+}
+const KEY_LIGHT = normVec([-0.50, 0.68, 0.54]);
+const RIM_LIGHT = normVec([0.80, 0.35, 0.10]);
+
+function cross(a, b) {
+    return [a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]];
+}
+function dot(a, b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+function smoothstep(lo, hi, x) {
+    x = Math.max(0, Math.min(1, (x - lo) / (hi - lo)));
+    return x * x * (3 - 2 * x);
+}
+function mixColor(a, b, t) {
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+function direction(polar, azimuth) {
+    return [Math.sin(polar) * Math.sin(azimuth), Math.cos(polar), Math.sin(polar) * Math.cos(azimuth)];
+}
+function flowerFrame(axis, spin) {
+    const ref = Math.abs(axis[1]) > 0.9 ? [0, 0, 1] : [0, 1, 0];
+    const side = normVec(cross(ref, axis));
+    const other = cross(side, axis);
+    const c = Math.cos(spin), s = Math.sin(spin);
+    return [
+        [c * side[0] + s * other[0], c * side[1] + s * other[1], c * side[2] + s * other[2]],
+        axis,
+        [c * other[0] - s * side[0], c * other[1] - s * side[1], c * other[2] - s * side[2]]
+    ];
+}
+function mulMat3Vec(m, v) {
+    return [
+        v[0]*m[0][0] + v[1]*m[1][0] + v[2]*m[2][0],
+        v[0]*m[0][1] + v[1]*m[1][1] + v[2]*m[2][1],
+        v[0]*m[0][2] + v[1]*m[1][2] + v[2]*m[2][2]
+    ];
+}
+function bezier(pts, n) {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+        const t = i / (n - 1);
+        const u = 1 - t;
+        const w0 = u*u*u, w1 = 3*t*u*u, w2 = 3*t*t*u, w3 = t*t*t;
+        out.push([
+            w0*pts[0][0] + w1*pts[1][0] + w2*pts[2][0] + w3*pts[3][0],
+            w0*pts[0][1] + w1*pts[1][1] + w2*pts[2][1] + w3*pts[3][1],
+            w0*pts[0][2] + w1*pts[1][2] + w2*pts[2][2] + w3*pts[3][2]
+        ]);
+    }
+    return out;
+}
+function createRNG(seed) {
+    let a = seed >>> 0;
+    return function() {
+        a |= 0; a = a + 0x6D2B79F5 | 0;
+        let t = Math.imul(a ^ a >>> 15, 1 | a);
+        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+}
+function rngUniform(rng, lo, hi) { return lo + (hi - lo) * rng(); }
+
+class PointCloud {
+    constructor() {
+        this.pos = [];
+        this.nrm = [];
+        this.col = [];
+        this.mat = [];
+    }
+    add(p, n, c, m) {
+        this.pos.push(p[0], p[1], p[2]);
+        this.nrm.push(n[0], n[1], n[2]);
+        this.col.push(c[0], c[1], c[2]);
+        this.mat.push(m);
+    }
+}
+
+function buildSceneData() {
+    const rng = createRNG(CONFIG.SEED);
+    const cloud = new PointCloud();
+
+    const lilyDirs = [];
+    for (const [count, polar, turn] of CONFIG.LILY_RINGS) {
+        for (let k = 0; k < count; k++) {
+            const p = (polar + rngUniform(rng, -3, 3)) * Math.PI / 180;
+            const a = TAU * k / count + (turn + rngUniform(rng, -4, 4)) * Math.PI / 180;
+            lilyDirs.push(direction(p, a));
+        }
+    }
+
+    const roseDirs = [];
+    const cosLimitLily = Math.cos(0.30);
+    const cosLimitRose = Math.cos(0.42);
+    for (let i = 0; i < 4000; i++) {
+        const u = rng(), v = rng();
+        const theta = TAU * u, phi = Math.acos(2 * v - 1);
+        const s = [Math.sin(phi)*Math.cos(theta), Math.cos(phi), Math.sin(phi)*Math.sin(theta)];
+        if (s[1] <= Math.cos(93 * Math.PI / 180)) continue;
+        let ok = true;
+        for (const l of lilyDirs) if (dot(s, l) >= cosLimitLily) { ok = false; break; }
+        if (!ok) continue;
+        for (const r of roseDirs) if (dot(s, r) >= cosLimitRose) { ok = false; break; }
+        if (ok) roseDirs.push(s);
+    }
+
+    const stops = [0.0, 0.10, 0.16, 0.50, 0.78, 1.0, 1.2];
+    const radii = [0.95, 0.42, 0.36, 1.34, 2.16, 2.76, 3.18];
+    const heights = [-5.15, -4.42, -4.10, -2.10, -0.80, 0.02, 0.52];
+    function interp(x, xs, ys) {
+        if (x <= xs[0]) return ys[0];
+        if (x >= xs[xs.length - 1]) return ys[ys.length - 1];
+        for (let i = 0; i < xs.length - 1; i++) {
+            if (x >= xs[i] && x <= xs[i+1]) {
+                const t = (x - xs[i]) / (xs[i+1] - xs[i]);
+                return ys[i] + (ys[i+1] - ys[i]) * t;
+            }
+        }
+        return ys[0];
+    }
+
+    const paperLayers = [[5, 0.2, 0.0], [6, 0.75, 0.09]];
+    for (let layer = 0; layer < 2; layer++) {
+        const [corners, turn, gap] = paperLayers[layer];
+        const na = 88, ns = 46;
+        for (let is = 0; is < ns; is++) {
+            const s = is / (ns - 1);
+            for (let ia = 0; ia < na; ia++) {
+                const a = ia / na * TAU;
+                const wedge = Math.abs(((a / TAU * corners + turn) % 1.0 + 1.0) % 1.0 * 2 - 1);
+                const q = s * (0.84 + (0.25 - 0.05 * layer) * Math.pow(wedge, 1.2));
+                const fold = Math.sin(a * corners * 3 + 1.4 * layer) + 0.5 * Math.sin(a * corners * 5 + 2.0);
+                let r = interp(q, stops, radii) + gap * smoothstep(0.2, 0.8, q);
+                r *= (1 + 0.04 * fold * smoothstep(0.02, 0.35, q) * (1 - 0.45 * q) + 0.05 * fold * smoothstep(0.12, 0.0, q));
+                const y = interp(q, stops, heights) - 0.10 * layer * smoothstep(0.3, 0.9, q);
+                const px = r * Math.sin(a), pz = r * Math.cos(a);
+                let tone = 0.62 + 0.10 * fold + 0.22 * smoothstep(0.35, 1.0, s) - 0.45 * Math.exp(-Math.pow((q - 0.14) / 0.06, 2));
+                let col = mixColor(CONFIG.PAPER_DARK, CONFIG.PAPER_LIGHT, Math.max(0, Math.min(1, tone)));
+                col = mixColor(col, [255, 226, 232], 0.75 * smoothstep(0.975, 0.99, s));
+                const nrm = normVec([Math.sin(a), 0.35, Math.cos(a)]);
+                cloud.add([px, y, pz], nrm, col, PAPER_M);
+            }
+        }
+    }
+
+    for (let ia = 0; ia < 42; ia++) {
+        const a = ia / 42 * TAU;
+        for (let ih = 0; ih < 6; ih++) {
+            const h = -1 + 2 * ih / 5;
+            const r = 0.44 + 0.03 * Math.cos(h * 2.5);
+            const col = mixColor(CONFIG.RIBBON_DARK, CONFIG.RIBBON_LIGHT, 0.8 + 0.2 * Math.sin(h * 9));
+            cloud.add([r * Math.sin(a), -4.22 + 0.17 * h, r * Math.cos(a)], [Math.sin(a), 0, Math.cos(a)], col, RIBBON_M);
+        }
+    }
+    const front = [0.0, -4.20, 0.52];
+    for (const sign of [-1, 1]) {
+        const loop = bezier([[0,0,0], [sign*0.85, 0.80, 0.16], [sign*1.45, -0.25, 0.20], [0,0,0.10]], 32);
+        const tail = bezier([[0,0,0.05], [sign*0.20, -0.35, 0.22], [sign*0.28, -0.75, 0.20], [sign*0.62, -1.22, 0.30]], 24);
+        for (const [path, width, isLoop] of [[loop, 0.17, true], [tail, 0.13, false]]) {
+            for (let i = 0; i < path.length; i++) {
+                const t = i / (path.length - 1);
+                const pinch = isLoop ? smoothstep(1.0, 0.7, t) : 1.0;
+                const w = width * (0.35 + 0.65 * smoothstep(0, 0.3, t) * pinch);
+                const prev = path[Math.max(0, i-1)], next = path[Math.min(path.length-1, i+1)];
+                const tan = normVec([next[0]-prev[0], next[1]-prev[1], next[2]-prev[2]]);
+                const flat = normVec(cross(tan, [0, 0, 1]));
+                const across = normVec([0.75*flat[0], 0.75*flat[1], 0.75*flat[2] + 0.66]);
+                for (let iv = 0; iv < 5; iv++) {
+                    const v = -1 + 2 * iv / 4;
+                    const p = [
+                        front[0] + path[i][0] + across[0] * w * v,
+                        front[1] + path[i][1] + across[1] * w * v,
+                        front[2] + path[i][2] + across[2] * w * v
+                    ];
+                    const tone = Math.max(0, Math.min(1, 0.55 + 0.45 * Math.abs(v) + 0.2 * Math.sin(5 * t)));
+                    cloud.add(p, [0, 0, 1], mixColor(CONFIG.RIBBON_DARK, CONFIG.RIBBON_LIGHT, tone), RIBBON_M);
+                }
+            }
+        }
+    }
+    for (let i = 0; i < 160; i++) {
+        const u = rng(), v = rng();
+        const theta = TAU * u, phi = Math.acos(2 * v - 1);
+        const n = [Math.sin(phi)*Math.cos(theta), Math.cos(phi), Math.sin(phi)*Math.sin(theta)];
+        cloud.add([front[0] + n[0]*0.13, front[1] + n[1]*0.15, front[2] + 0.08 + n[2]*0.11], n, CONFIG.RIBBON_LIGHT, RIBBON_M);
+    }
+
+    const leafRng = createRNG(CONFIG.SEED + 1);
+    const domeCount = 650;
+    for (let i = 0; i < domeCount; i++) {
+        const height = 1.0 - 2.0 * (i + 0.5) / domeCount;
+        if (height <= -0.37) continue;
+        const turn = GOLDEN * i, ring = Math.sqrt(1 - height * height);
+        const d = [ring * Math.sin(turn), height, ring * Math.cos(turn)];
+        const polar = Math.acos(d[1]);
+        const az = Math.atan2(d[0], d[2]);
+        const tone = 0.28 + 0.22 * Math.sin(9 * az + 14 * polar) * Math.sin(17 * polar - 4 * az);
+        const col = mixColor(CONFIG.LEAF_DARK, CONFIG.LEAF_LIGHT, tone).map(c => c * 0.6);
+        cloud.add([DOME_CENTER[0] + d[0]*1.56, DOME_CENTER[1] + d[1]*1.56, DOME_CENTER[2] + d[2]*1.56], d, col, LEAF_M);
+    }
+    for (let k = 0; k < CONFIG.LEAF_COUNT; k++) {
+        const az = TAU * (k + rngUniform(leafRng, -0.3, 0.3)) / CONFIG.LEAF_COUNT;
+        const axis = direction(rngUniform(leafRng, 58, 86) * Math.PI / 180, az);
+        if (lilyDirs.some(l => dot(l, axis) > Math.cos(0.36))) continue;
+        const side = normVec(cross(axis, [0, 1, 0]));
+        const back = cross(side, axis);
+        const len = rngUniform(leafRng, 0.95, 1.25), wid = rngUniform(leafRng, 0.13, 0.19);
+        for (let is = 0; is < 10; is++) {
+            const s = is / 9;
+            const w = wid * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.8)), 0.8);
+            for (let iv = 0; iv < 5; iv++) {
+                const v = -1 + 2 * iv / 4;
+                const d1 = 1.45 + len * s, d2 = w * v, d3 = 0.22 * s * s + 0.05 * Math.abs(v);
+                const p = [
+                    DOME_CENTER[0] + axis[0]*d1 + side[0]*d2 + back[0]*d3,
+                    DOME_CENTER[1] + axis[1]*d1 + side[1]*d2 + back[1]*d3,
+                    DOME_CENTER[2] + axis[2]*d1 + side[2]*d2 + back[2]*d3
+                ];
+                const tone = Math.max(0, Math.min(1, 0.35 + 0.45 * s - 0.35 * Math.exp(-Math.pow(v/0.22, 2))));
+                cloud.add(p, back, mixColor(CONFIG.LEAF_DARK, CONFIG.LEAF_LIGHT, tone), LEAF_M);
+            }
+        }
+    }
+
+    for (const axis of roseDirs) {
+        const isCream = leafRng() < CONFIG.ROSE_CREAM_RATIO;
+        const light = isCream ? CONFIG.ROSE_CREAM : CONFIG.ROSE_PINK;
+        const dark = isCream ? CONFIG.ROSE_CREAM_DARK : CONFIG.ROSE_PINK_DARK;
+        const frame = flowerFrame(axis, rngUniform(leafRng, 0, TAU));
+        const origin = [DOME_CENTER[0] + axis[0]*1.60, DOME_CENTER[1] + axis[1]*1.60, DOME_CENTER[2] + axis[2]*1.60];
+        const petals = 17;
+        for (let k = 0; k < petals; k++) {
+            const q = k / (petals - 1);
+            const reach = CONFIG.ROSE_SIZE * (0.95 + 0.22 * q);
+            const span = 1.35 - 0.50 * q;
+            const lean = (3 + 62 * Math.pow(q, 1.15)) * Math.PI / 180;
+            for (let is = 0; is < 7; is++) {
+                const s = 0.25 + 0.75 * is / 6;
+                const curl = 0.55 * q * smoothstep(0.62, 1.0, s);
+                for (let iu = 0; iu < 8; iu++) {
+                    const u = -1 + 2 * iu / 7;
+                    const edge = 1.0 - 0.20 * Math.pow(Math.abs(u), 2.6);
+                    const r = 0.035 + 0.11 * q + reach * s * edge * Math.sin(lean) * 0.80 + 0.11 * curl + 0.03 * u * (1 - 0.4 * q);
+                    const h = reach * s * edge * Math.cos(lean) * (1.0 - 0.12 * q) - 0.09 * curl + 0.06 * (1 - q);
+                    const ang = GOLDEN * k + u * span;
+                    const loc = [r * Math.cos(ang), h, r * Math.sin(ang)];
+                    const w = mulMat3Vec(frame, loc);
+                    const p = [origin[0] + w[0], origin[1] + w[1], origin[2] + w[2]];
+                    let tone = smoothstep(0.62, 1.0, s) * (0.85 + 0.15 * q) + 0.08 * Math.sin(k * 2.1);
+                    let col = mixColor(dark, light, Math.max(0, Math.min(1, tone)));
+                    col = col.map(c => c * (1.0 - 0.42 * smoothstep(0.70, 1.22, r / CONFIG.ROSE_SIZE)));
+                    cloud.add(p, normVec(w), col, ROSE_M);
+                }
+            }
+        }
+    }
+
+    const lilyRng = createRNG(CONFIG.SEED + 2);
+    const lilies = lilyDirs.map((axis, idx) => {
+        const frame = flowerFrame(axis, rngUniform(lilyRng, 0, TAU));
+        const origin = [DOME_CENTER[0] + axis[0]*1.80, DOME_CENTER[1] + axis[1]*1.80, DOME_CENTER[2] + axis[2]*1.80];
+        const size = rngUniform(lilyRng, 0.95, 1.06);
+        const petals = [];
+        for (let k = 0; k < 6; k++) {
+            const isSepal = k % 2 === 1;
+            const wid = isSepal ? CONFIG.SEPAL_WIDTH : CONFIG.PETAL_WIDTH;
+            const waveShift = rngUniform(lilyRng, 0, TAU);
+            const phi = TAU * k / 6;
+            const freckleCount = isSepal ? 14 : 22;
+            const freckles = [];
+            for (let f = 0; f < freckleCount; f++) {
+                freckles.push([0.16 + 0.48 * Math.pow(lilyRng(), 0.9), rngUniform(lilyRng, -0.7, 0.7)]);
+            }
+            const pts = [];
+            const ns = 34, nv = 16;
+            for (let is = 0; is < ns; is++) {
+                const s = is / (ns - 1);
+                for (let iv = 0; iv < nv; iv++) {
+                    const v = -1 + 2 * iv / (nv - 1);
+                    const shape = Math.pow(Math.max(Math.sin(Math.PI * Math.pow(0.07 + 0.93 * s, 0.95)), 0), 0.80);
+                    const wave = 17 * s + waveShift + 1.2 * Math.sign(v);
+                    const lift = (0.17 * v * v - 0.055 * Math.exp(-Math.pow(v / 0.16, 2))) * shape * wid / 0.29
+                               + 0.050 * Math.sin(wave) * Math.pow(Math.abs(v), 2.5) * shape;
+                    const edge = 0.80 + 0.06 * Math.sin(23 * s + 2.0 * Math.sign(v)) - 0.22 * smoothstep(0.55, 1.0, s);
+                    const blush = smoothstep(edge + 0.14, edge - 0.40, Math.abs(v)) * (0.25 + 0.75 * smoothstep(1.04, 0.62, s));
+                    let col = mixColor(CONFIG.LILY_WHITE, CONFIG.LILY_PINK, blush);
+                    const heart = Math.exp(-Math.pow(v / (0.46 - 0.22 * s), 2)) * smoothstep(1.02, 0.50, s);
+                    col = mixColor(col, CONFIG.LILY_DEEP, 0.80 * heart);
+                    const nectar = smoothstep(0.30, 0.12, s) * Math.exp(-Math.pow(v / 0.30, 2));
+                    col = mixColor(col, CONFIG.LILY_THROAT, nectar);
+                    for (const [fs, fv] of freckles) {
+                        const d2 = Math.pow((s - fs) * 1.1, 2) + Math.pow((v - fv) * wid * 1.8, 2);
+                        if (d2 < 0.0012) {
+                            col = mixColor(col, CONFIG.LILY_SPOT, 0.88);
+                            break;
+                        }
+                    }
+                    const isDew = (Math.abs(s - 0.55) < 0.04 && Math.abs(v - 0.25) < 0.08) || (Math.abs(s - 0.78) < 0.04 && Math.abs(v + 0.3) < 0.08);
+                    pts.push({ s, across: v * shape * wid, lift, col: isDew ? [255, 250, 255] : col, mat: isDew ? DEW_M : LILY_M });
+                }
+            }
+            petals.push({ phi, isSepal, pts });
+        }
+        const stamens = [];
+        for (let k = 0; k < 7; k++) {
+            const ang = TAU * (k + 0.5) / 6;
+            const isPistil = k === 6;
+            const reach = isPistil ? 0.92 : 0.74;
+            const spread = isPistil ? 0.14 : 0.44;
+            const dx = Math.cos(ang), dz = Math.sin(ang);
+            for (let s = 0; s <= 1.0; s += 0.12) {
+                const px = dx * spread * Math.pow(s, 1.3);
+                const py = 0.05 + reach * s;
+                const pz = dz * spread * Math.pow(s, 1.3);
+                stamens.push({ p: [px, py, pz], col: CONFIG.FILAMENT_COLOR, mat: STAMEN_M });
+            }
+            const tipCol = isPistil ? CONFIG.STIGMA_COLOR : CONFIG.ANTHER_COLOR;
+            for (let t = -0.05; t <= 0.05; t += 0.025) {
+                stamens.push({
+                    p: [dx * spread + (-dz) * t, 0.05 + reach, dz * spread + dx * t],
+                    col: tipCol,
+                    mat: STAMEN_M
+                });
+            }
+        }
+        return { frame, origin, size, petals, stamens, defaultBloom: CONFIG.LILY_BLOOM[idx] || 0.98 };
+    });
+
+    const butterflyPts = [];
+    const half = CONFIG.BUTTERFLY_SPAN / 2;
+    const wingAngle = CONFIG.BUTTERFLY_WINGS * Math.PI / 180;
+    const wc = Math.cos(wingAngle), ws = Math.sin(wingAngle);
+    const ahead = normVec(CONFIG.BUTTERFLY_HEADING);
+    const side = normVec(cross([-0.15, 1.0, 0.75], ahead));
+    const bfFrame = [side, cross(ahead, side), ahead];
+
+    for (let x = 0.02; x <= 1.08; x += 0.032) {
+        for (let z = -1.0; z <= 1.0; z += 0.032) {
+            const r = Math.hypot(x, z);
+            const a = Math.atan2(z, x) * 180 / Math.PI;
+            const fore = interp(a, [-12, 2, 22, 42, 58, 72], [0.40, 0.74, 0.96, 1.08, 0.80, 0.0]);
+            const hind = interp(a, [-84, -70, -48, -28, -8, 6], [0.0, 0.55, 0.80, 0.80, 0.66, 0.0]);
+            const lim = Math.max(fore, hind);
+            if (r < lim && lim > 0.05) {
+                const q = r / lim;
+                let col = mixColor(CONFIG.MORPHO_LIGHT, CONFIG.MORPHO_BLUE, smoothstep(0.10, 0.62, q));
+                col = mixColor(col, CONFIG.MORPHO_EDGE, smoothstep(0.80, 0.88, q));
+                if (q > 0.90 && Math.sin(a * 0.42) > 0.75) col = mixColor(col, [230, 240, 255], 0.9);
+                const wx = x * half * 1.15, wz = z * half * 1.15;
+                for (const sgn of [1, -1]) {
+                    const pLoc = [sgn * wx * wc, wx * ws, wz];
+                    const nLoc = [-sgn * ws, wc, 0];
+                    const pw = mulMat3Vec(bfFrame, pLoc);
+                    const nw = mulMat3Vec(bfFrame, nLoc);
+                    butterflyPts.push({
+                        p: [pw[0] + CONFIG.BUTTERFLY_AT[0], pw[1] + CONFIG.BUTTERFLY_AT[1], pw[2] + CONFIG.BUTTERFLY_AT[2]],
+                        n: nw,
+                        c: col
+                    });
+                }
+            }
+        }
+    }
+    for (let z = -0.5; z <= 0.45; z += 0.04) {
+        const pw = mulMat3Vec(bfFrame, [0, 0.02 * half, z * half]);
+        const nw = mulMat3Vec(bfFrame, [0, 1, 0]);
+        butterflyPts.push({
+            p: [pw[0] + CONFIG.BUTTERFLY_AT[0], pw[1] + CONFIG.BUTTERFLY_AT[1], pw[2] + CONFIG.BUTTERFLY_AT[2]],
+            n: nw,
+            c: [92, 70, 62]
+        });
+    }
+
+    return { cloud, lilies, butterflyPts };
+}
+
+const canvas = document.getElementById('sceneCanvas');
+const ctx = canvas.getContext('2d', { alpha: false });
+
+let sceneData = null;
+let width = 0, height = 0, cols = 0, rows = 0, cellW = 6, cellH = 8;
+let zBuffer = new Float32Array(0);
+let colBuffer = new Uint8ClampedArray(0);
+let matBuffer = new Uint8Array(0);
+
+const bokehParticles = Array.from({ length: 42 }, () => ({
+    x: Math.random(),
+    y: Math.random(),
+    r: 1.5 + Math.random() * 4.5,
+    speed: 0.0004 + Math.random() * 0.0012,
+    drift: (Math.random() - 0.5) * 0.0006,
+    alpha: 0.15 + Math.random() * 0.45,
+    alt: Math.random() > 0.45
+}));
+
+const burstParticles = [];
+const pulseRings = [];
+let beatPulse = 0;
+
+const secretRain = Array.from({ length: 28 }, () => ({
+    x: Math.random(),
+    y: Math.random(),
+    speed: 0.0012 + Math.random() * 0.0022,
+    alpha: 0.12 + Math.random() * 0.22
+}));
+
+const petalDrops = Array.from({ length: 34 }, () => ({
+    x: Math.random(),
+    y: Math.random(),
+    speedY: 0.0009 + Math.random() * 0.0014,
+    swayAmp: 0.0006 + Math.random() * 0.0012,
+    swayPhase: Math.random() * TAU,
+    size: 4 + Math.random() * 6,
+    rot: Math.random() * TAU,
+    rotSpd: (Math.random() - 0.5) * 0.03,
+    alpha: 0.28 + Math.random() * 0.42
+}));
+
+const butterflyTarget = { x: 0, y: 0, z: 0, active: false, pointerX: 0.5, pointerY: 0.35 };
+let longPressTimer = null;
+let signatureClickTimes = [];
+let camAnim = null;
+
+function spawnBurst(x, y) {
+    const pal = PALETTES[state.palette] || PALETTES.classic;
+    for (let i = 0; i < 18; i++) {
+        const ang = Math.random() * TAU;
+        const spd = 1.5 + Math.random() * 4.5;
+        burstParticles.push({
+            x, y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 1.5,
+            life: 1.0,
+            decay: 0.015 + Math.random() * 0.02,
+            size: 6 + Math.random() * 8,
+            isHeart: Math.random() > 0.4,
+            color: Math.random() > 0.4 ? pal.particles.burstA : pal.particles.burstB
+        });
+    }
+}
+function spawnDoubleTapNote(x, y) {
+    pulseRings.push({
+        x, y,
+        radius: 10,
+        maxRadius: 96,
+        life: 1.0,
+        label: 'Tebrikler • 69 Net'
+    });
+}
+
+const state = {
+    turn: CONFIG.TURN,
+    tilt: CONFIG.CAMERA_TILT,
+    distance: CONFIG.CAMERA_DISTANCE,
+    bloom: 0.98,
+    breeze: 0.25,
+    ambientEnabled: true,
+    ambientIntensity: 1.0,
+    autoRotate: true,
+    callButterfly: false,
+    petalsRain: false,
+    focusMode: false,
+    photoMode: false,
+    secretRain: false,
+    elifledMode: true,
+    dragging: false,
+    lastX: 0,
+    lastY: 0,
+    time: 0,
+    musicOn: false,
+    musicTempo: 'calm',
+    palette: 'classic',
+    mood: 'pure'
+};
+
+function applyPalette(name) {
+    const p = PALETTES[name];
+    if (!p) return;
+    state.palette = name;
+    Object.assign(CONFIG, p.colors);
+    const root = document.documentElement.style;
+    root.setProperty('--accent', p.css.accent);
+    root.setProperty('--accent-rgb', p.css.accentRgb);
+    root.setProperty('--accent-soft', p.css.accentSoft);
+    root.setProperty('--vignette-inner', p.css.vignetteInner);
+    sceneData = buildSceneData();
+}
+
+function resize() {
+    const vv = window.visualViewport;
+    width = Math.round(vv ? vv.width : window.innerWidth);
+    height = Math.round(vv ? vv.height : window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cellW = Math.max(4, Math.floor(CONFIG.CHAR_SIZE * 0.92));
+    cellH = Math.max(6, Math.floor(CONFIG.CHAR_SIZE * 1.18 * CONFIG.LINE_HEIGHT));
+    cols = Math.ceil(width / cellW);
+    rows = Math.ceil(height / cellH);
+    const total = cols * rows;
+    zBuffer = new Float32Array(total);
+    colBuffer = new Uint8ClampedArray(total * 3);
+    matBuffer = new Uint8Array(total);
+}
+
+function renderFrame() {
+    if (!sceneData) return;
+    state.time += 0.016;
+    beatPulse = Math.max(0, beatPulse - 0.045);
+
+    if (camAnim) {
+        camAnim.t = Math.min(1, camAnim.t + 0.055);
+        const ease = 1 - Math.pow(1 - camAnim.t, 3);
+        state.turn = camAnim.fromTurn + (camAnim.toTurn - camAnim.fromTurn) * ease;
+        state.tilt = camAnim.fromTilt + (camAnim.toTilt - camAnim.fromTilt) * ease;
+        state.distance = camAnim.fromDist + (camAnim.toDist - camAnim.fromDist) * ease;
+        if (camAnim.t >= 1) camAnim = null;
+    } else if (state.autoRotate && !state.dragging) {
+        state.turn = (state.turn + 0.18) % 360;
+    }
+
+    zBuffer.fill(1e9);
+    matBuffer.fill(EMPTY_M);
+    colBuffer.fill(0);
+
+    const yaw = state.turn * Math.PI / 180;
+    const tilt = state.tilt * Math.PI / 180;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cx = Math.cos(tilt), sx = Math.sin(tilt);
+
+    const focal = width * (state.distance / CONFIG.VIEW_WIDTH) * (width < 600 ? 0.95 : 0.72);
+    const halfW = width * 0.5;
+    const halfH = height * 0.5;
+    const panY = -CONFIG.CENTER_HEIGHT;
+
+    function projectAndPlot(px, py, pz, nx, ny, nz, cr, cg, cb, mat) {
+        const rx = px * cy + pz * sy;
+        const rz0 = -px * sy + pz * cy;
+        const ry = py * cx - rz0 * sx;
+        const rz = py * sx + rz0 * cx;
+
+        const depth = state.distance - rz;
+        if (depth <= 1.0) return;
+
+        const scale = focal / depth;
+        const sx2d = halfW + scale * rx;
+        const sy2d = halfH - scale * (ry - panY);
+        const c = Math.floor(sx2d / cellW);
+        const r = Math.floor(sy2d / cellH);
+        if (c < 0 || c >= cols || r < 0 || r >= rows) return;
+
+        const idx = r * cols + c;
+        if (depth < zBuffer[idx]) {
+            zBuffer[idx] = depth;
+            matBuffer[idx] = mat;
+
+            const rnx = nx * cy + nz * sy;
+            const rnz0 = -nx * sy + nz * cy;
+            const rny = ny * cx - rnz0 * sx;
+            const rnz = ny * sx + rnz0 * cx;
+
+            const diff = Math.max(0.22, rnx * KEY_LIGHT[0] + rny * KEY_LIGHT[1] + rnz * KEY_LIGHT[2]);
+            const rim = Math.max(0, rnx * RIM_LIGHT[0] + rny * RIM_LIGHT[1] + rnz * RIM_LIGHT[2]);
+            const light = (0.42 + 0.72 * diff + 0.25 * rim) * CONFIG.BRIGHTNESS;
+
+            const i3 = idx * 3;
+            colBuffer[i3] = Math.min(255, cr * light);
+            colBuffer[i3 + 1] = Math.min(255, cg * light);
+            colBuffer[i3 + 2] = Math.min(255, cb * light);
+        }
+    }
+
+    const { cloud, lilies, butterflyPts } = sceneData;
+    const pArr = cloud.pos, nArr = cloud.nrm, cArr = cloud.col, mArr = cloud.mat;
+    for (let i = 0; i < mArr.length; i++) {
+        const i3 = i * 3;
+        projectAndPlot(
+            pArr[i3], pArr[i3 + 1], pArr[i3 + 2],
+            nArr[i3], nArr[i3 + 1], nArr[i3 + 2],
+            cArr[i3], cArr[i3 + 1], cArr[i3 + 2],
+            mArr[i]
+        );
+    }
+
+    const breezeSway = Math.sin(state.time * 1.65) * 0.045 * state.breeze;
+    const pollenBoost = state.musicOn ? (1 + beatPulse * 0.45) : 1;
+    for (let li = 0; li < lilies.length; li++) {
+        const lily = lilies[li];
+        const b = state.bloom * lily.defaultBloom;
+        const spread = 0.55 + 0.45 * b;
+        const f = lily.frame, o = lily.origin, sz = lily.size;
+        for (let pi = 0; pi < lily.petals.length; pi++) {
+            const pet = lily.petals[pi];
+            const cp = Math.cos(pet.phi), sp = Math.sin(pet.phi);
+            for (let j = 0; j < pet.pts.length; j++) {
+                const pt = pet.pts[j];
+                const theta = (0.28 + 1.35 * pt.s * b + breezeSway * pt.s) * (pet.isSepal ? 1.08 : 1.0);
+                const rad = (0.06 + pt.s * CONFIG.LILY_LENGTH * Math.sin(theta)) - pt.lift * Math.cos(theta);
+                const hgt = pt.s * CONFIG.LILY_LENGTH * Math.cos(theta) + pt.lift * Math.sin(theta);
+                const acr = pt.across * spread;
+                const lx = (rad * cp - acr * sp) * sz;
+                const ly = hgt * sz;
+                const lz = (rad * sp + acr * cp) * sz;
+                const wx = lx * f[0][0] + ly * f[1][0] + lz * f[2][0] + o[0];
+                const wy = lx * f[0][1] + ly * f[1][1] + lz * f[2][1] + o[1];
+                const wz = lx * f[0][2] + ly * f[1][2] + lz * f[2][2] + o[2];
+                projectAndPlot(wx, wy, wz, f[1][0], f[1][1], f[1][2], pt.col[0], pt.col[1], pt.col[2], pt.mat);
+            }
+        }
+        for (let si = 0; si < lily.stamens.length; si++) {
+            const st = lily.stamens[si];
+            const grow = 0.35 + 0.65 * b;
+            const lx = st.p[0] * grow * grow * sz;
+            const ly = st.p[1] * grow * sz;
+            const lz = st.p[2] * grow * grow * sz;
+            const wx = lx * f[0][0] + ly * f[1][0] + lz * f[2][0] + o[0];
+            const wy = lx * f[0][1] + ly * f[1][1] + lz * f[2][1] + o[1];
+            const wz = lx * f[0][2] + ly * f[1][2] + lz * f[2][2] + o[2];
+            projectAndPlot(
+                wx, wy, wz, f[1][0], f[1][1], f[1][2],
+                Math.min(255, st.col[0] * pollenBoost),
+                Math.min(255, st.col[1] * pollenBoost),
+                Math.min(255, st.col[2] * pollenBoost),
+                st.mat
+            );
+        }
+    }
+
+    const flap = Math.sin(state.time * 6.5) * 0.38;
+    let goalX = 0, goalY = 0, goalZ = 0;
+    if (state.callButterfly) {
+        const ndcX = (butterflyTarget.pointerX - 0.5) * 2.0;
+        const ndcY = (0.5 - butterflyTarget.pointerY) * 2.0;
+        const viewSpanX = (CONFIG.VIEW_WIDTH * 0.72) * (state.distance / CONFIG.CAMERA_DISTANCE);
+        const viewSpanY = viewSpanX * (height / Math.max(1, width));
+        const camX = ndcX * viewSpanX;
+        const camY = ndcY * viewSpanY + panY;
+        const camZ = 1.6;
+        const unTiltY = camY * cx + camZ * sx;
+        const unTiltZ = -camY * sx + camZ * cx;
+        const worldX = camX * cy - unTiltZ * sy;
+        const worldZ = camX * sy + unTiltZ * cy;
+        goalX = worldX - CONFIG.BUTTERFLY_AT[0];
+        goalY = unTiltY - CONFIG.BUTTERFLY_AT[1];
+        goalZ = worldZ - CONFIG.BUTTERFLY_AT[2];
+    } else if (butterflyTarget.active) {
+        goalX = butterflyTarget.x;
+        goalY = butterflyTarget.y;
+        goalZ = butterflyTarget.z;
+    }
+
+    butterflyTarget.x += (goalX - butterflyTarget.x) * 0.08;
+    butterflyTarget.y += (goalY - butterflyTarget.y) * 0.08;
+    butterflyTarget.z += (goalZ - butterflyTarget.z) * 0.08;
+
+    const hoverX = Math.sin(state.time * 0.55) * 0.45 + butterflyTarget.x;
+    const hoverY = Math.sin(state.time * 1.1) * 0.16 + butterflyTarget.y;
+    const hoverZ = Math.cos(state.time * 0.55) * 0.25 + butterflyTarget.z;
+    const wingAngle = (CONFIG.BUTTERFLY_WINGS + flap * 32) * Math.PI / 180;
+    const wc = Math.cos(wingAngle), ws = Math.sin(wingAngle);
+    const ahead = normVec(CONFIG.BUTTERFLY_HEADING);
+    const side = normVec(cross([-0.15, 1.0, 0.75], ahead));
+    const bfFrame = [side, cross(ahead, side), ahead];
+    const bfCenter = [
+        CONFIG.BUTTERFLY_AT[0] + hoverX,
+        CONFIG.BUTTERFLY_AT[1] + hoverY,
+        CONFIG.BUTTERFLY_AT[2] + hoverZ
+    ];
+
+    for (let i = 0; i < butterflyPts.length; i++) {
+        const bp = butterflyPts[i];
+        const dx = bp.p[0] - CONFIG.BUTTERFLY_AT[0];
+        const dy = bp.p[1] - CONFIG.BUTTERFLY_AT[1];
+        const dz = bp.p[2] - CONFIG.BUTTERFLY_AT[2];
+        const sign = dx >= 0 ? 1 : -1;
+        const pLoc = [sign * Math.abs(dx) * wc, dy + Math.abs(dx) * ws, dz];
+        const pw = mulMat3Vec(bfFrame, pLoc);
+        projectAndPlot(
+            pw[0] + bfCenter[0], pw[1] + bfCenter[1], pw[2] + bfCenter[2],
+            bp.n[0], bp.n[1], bp.n[2],
+            bp.c[0], bp.c[1], bp.c[2],
+            WING_M
+        );
+    }
+
+    const pal = PALETTES[state.palette] || PALETTES.classic;
+
+    // Tema bazlı arka plan (Klasik: koyu, Lila: derin mor gece, Gün batımı: ufukta sıcak gün batımı)
+    if (state.palette === 'sunset') {
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+        bgGrad.addColorStop(0, '#070508');
+        bgGrad.addColorStop(0.55, '#1d0b14');
+        bgGrad.addColorStop(0.84, '#4a1918');
+        bgGrad.addColorStop(1, '#7c2d12');
+        ctx.fillStyle = bgGrad;
+    } else if (state.palette === 'lavender') {
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+        bgGrad.addColorStop(0, '#050409');
+        bgGrad.addColorStop(0.58, '#120822');
+        bgGrad.addColorStop(1, '#261042');
+        ctx.fillStyle = bgGrad;
+    } else {
+        ctx.fillStyle = `rgb(${CONFIG.BACKGROUND[0]},${CONFIG.BACKGROUND[1]},${CONFIG.BACKGROUND[2]})`;
+    }
+    ctx.fillRect(0, 0, width, height);
+
+    // Ambiyans ışığı (açık/kapalı + şiddet)
+    if (state.ambientEnabled) {
+        const effIntensity = state.ambientIntensity;
+        const sway = Math.sin(state.time * 0.7) * width * 0.12;
+        const lightPulse = (0.36 + 0.10 * Math.sin(state.time * 1.15)) * effIntensity;
+        const moodTint = state.mood === 'rose'
+            ? [`rgba(${pal.particles.glowA[0]}, ${pal.particles.glowA[1]}, ${pal.particles.glowA[2]},`, `rgba(${pal.particles.glowB[0]}, ${pal.particles.glowB[1]}, ${pal.particles.glowB[2]},`]
+            : state.mood === 'dream'
+                ? ['rgba(215, 235, 255,', 'rgba(175, 205, 255,']
+                : [`rgba(${pal.particles.glowB[0]}, ${pal.particles.glowB[1]}, ${pal.particles.glowB[2]},`, `rgba(${pal.particles.glowA[0]}, ${pal.particles.glowA[1]}, ${pal.particles.glowA[2]},`];
+        const ambGrad = ctx.createRadialGradient(
+            width * 0.5 + sway, -height * 0.04, 12,
+            width * 0.5 + sway, height * 0.38, width * 0.86
+        );
+        ambGrad.addColorStop(0, `${moodTint[0]} ${Math.min(1, lightPulse).toFixed(3)})`);
+        ambGrad.addColorStop(0.32, `${moodTint[0]} ${Math.min(1, 0.24 * effIntensity).toFixed(3)})`);
+        ambGrad.addColorStop(0.66, `${moodTint[1]} ${Math.min(1, 0.10 * effIntensity).toFixed(3)})`);
+        ambGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = ambGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        const beamGrad = ctx.createLinearGradient(0, 0, 0, height * 0.78);
+        beamGrad.addColorStop(0, `${moodTint[0]} ${Math.min(1, (0.16 + 0.04 * Math.cos(state.time * 0.85)) * effIntensity).toFixed(3)})`);
+        beamGrad.addColorStop(0.55, `${moodTint[0]} ${Math.min(1, 0.05 * effIntensity).toFixed(3)})`);
+        beamGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = beamGrad;
+        ctx.fillRect(0, 0, width, height);
+    }
+
+    // Tema uyumlu arka plan partikülleri (Gün batımı: sıcak güneş tozları, Lila: mor yıldız/ışık, Klasik: pembe/beyaz)
+    const gA = pal.particles.glowA;
+    const gB = pal.particles.glowB;
+    for (const b of bokehParticles) {
+        b.y -= b.speed;
+        b.x += b.drift;
+        if (b.y < -0.05) { b.y = 1.05; b.x = Math.random(); }
+        if (b.x < -0.05) b.x = 1.05;
+        if (b.x > 1.05) b.x = -0.05;
+        ctx.beginPath();
+        ctx.arc(b.x * width, b.y * height, b.r, 0, TAU);
+        if (state.palette === 'sunset') {
+            ctx.fillStyle = b.alt
+                ? `rgba(251, 146, 60, ${b.alpha * 0.55})`
+                : `rgba(253, 224, 71, ${b.alpha * 0.35})`;
+        } else if (state.palette === 'lavender') {
+            ctx.fillStyle = b.alt
+                ? `rgba(192, 132, 252, ${b.alpha * 0.55})`
+                : `rgba(167, 139, 250, ${b.alpha * 0.42})`;
+        } else {
+            ctx.fillStyle = b.alt
+                ? `rgba(${gA[0]}, ${gA[1]}, ${gA[2]}, ${b.alpha * 0.55})`
+                : `rgba(${gB[0]}, ${gB[1]}, ${gB[2]}, ${b.alpha * 0.45})`;
+        }
+        ctx.fill();
+    }
+
+    if (state.secretRain) {
+        ctx.save();
+        ctx.font = 'bold 11px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        for (const drop of secretRain) {
+            drop.y += drop.speed;
+            if (drop.y > 1.05) { drop.y = -0.05; drop.x = Math.random(); }
+            ctx.fillStyle = `rgba(${gA[0]}, ${gA[1]}, ${gA[2]}, ${drop.alpha})`;
+            ctx.fillText('elif', drop.x * width, drop.y * height);
+        }
+        ctx.restore();
+    }
+
+    if (state.petalsRain) {
+        const pCol = pal.particles.petal;
+        ctx.save();
+        for (const pt of petalDrops) {
+            pt.y += pt.speedY;
+            pt.x += Math.sin(state.time * 1.4 + pt.swayPhase) * pt.swayAmp;
+            pt.rot += pt.rotSpd;
+            if (pt.y > 1.06) { pt.y = -0.06; pt.x = Math.random(); }
+            if (pt.x < -0.05) pt.x = 1.05;
+            if (pt.x > 1.05) pt.x = -0.05;
+            ctx.save();
+            ctx.translate(pt.x * width, pt.y * height);
+            ctx.rotate(pt.rot);
+            ctx.fillStyle = `rgba(${pCol[0]}, ${pCol[1]}, ${pCol[2]}, ${pt.alpha})`;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, pt.size * 0.55, pt.size * 1.15, 0, 0, TAU);
+            ctx.fill();
+            ctx.restore();
+        }
+        ctx.restore();
+    }
+
+    ctx.font = `bold ${Math.max(7, cellW)}px 'JetBrains Mono', 'Consolas', monospace`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+
+    for (let r = 0; r < rows; r++) {
+        const yPos = r * cellH + cellH * 0.5;
+        for (let c = 0; c < cols; c++) {
+            const idx = r * cols + c;
+            const mat = matBuffer[idx];
+            if (mat === EMPTY_M) continue;
+
+            const i3 = idx * 3;
+            const cr = colBuffer[i3];
+            const cg = colBuffer[i3 + 1];
+            const cb = colBuffer[i3 + 2];
+            const lum = 0.30 * cr + 0.59 * cg + 0.11 * cb;
+            if (lum < 6) continue;
+
+            const xPos = c * cellW + cellW * 0.5;
+
+            if (state.elifledMode) {
+                ctx.fillStyle = `rgba(${cr},${cg},${cb},${CONFIG.CELL_FILL})`;
+                ctx.fillRect(c * cellW, r * cellH, cellW + 0.4, cellH + 0.4);
+
+                const tier = (lum > 118 ? 2 : (lum > 52 ? 1 : 0));
+                const group = TOKENS[mat] || TOKENS[0];
+                const token = group[tier];
+                if (token && token !== ' ') {
+                    const ch = token[(c + 5 * r) % token.length];
+                    const boost = (mat === LILY_M || mat === ROSE_M) ? 1.28 : 1.15;
+                    ctx.fillStyle = `rgb(${Math.min(255, Math.round(cr * boost))},${Math.min(255, Math.round(cg * boost))},${Math.min(255, Math.round(cb * boost))})`;
+                    ctx.fillText(ch, xPos, yPos);
+                }
+            } else {
+                ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+                ctx.fillRect(c * cellW, r * cellH, cellW + 0.5, cellH + 0.5);
+            }
+        }
+    }
+
+    for (let i = burstParticles.length - 1; i >= 0; i--) {
+        const p = burstParticles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.08;
+        p.life -= p.decay;
+        if (p.life <= 0) {
+            burstParticles.splice(i, 1);
+            continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.font = `bold ${Math.round(p.size)}px 'JetBrains Mono', monospace`;
+        ctx.textAlign = 'center';
+        ctx.fillText(p.isHeart ? '♥' : '✦', p.x, p.y);
+        ctx.restore();
+    }
+
+    for (let i = pulseRings.length - 1; i >= 0; i--) {
+        const ring = pulseRings[i];
+        ring.radius += (ring.maxRadius - ring.radius) * 0.08;
+        ring.life -= 0.018;
+        if (ring.life <= 0) {
+            pulseRings.splice(i, 1);
+            continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, ring.life);
+        ctx.strokeStyle = pal.css.accent;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ring.x, ring.y, ring.radius, 0, TAU);
+        ctx.stroke();
+
+        ctx.fillStyle = pal.css.accentSoft;
+        ctx.font = 'bold 13px "Open Sans", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(ring.label, ring.x, ring.y - ring.radius - 8);
+        ctx.restore();
+    }
+
+    requestAnimationFrame(renderFrame);
+}
+
+let musicTimer = null;
+let pianoAudioCtx = null;
+let pianoStopFn = null;
+
+function startEmotionalPianoTrack() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return false;
+    if (!pianoAudioCtx) pianoAudioCtx = new AudioCtx();
+    if (pianoAudioCtx.state === 'suspended') pianoAudioCtx.resume().catch(() => {});
+
+    const now = pianoAudioCtx.currentTime;
+    const master = pianoAudioCtx.createGain();
+    master.gain.setValueAtTime(0.001, now);
+    master.gain.linearRampToValueAtTime(0.62, now + 1.0);
+
+    const convolver = pianoAudioCtx.createConvolver();
+    const irLen = Math.floor(pianoAudioCtx.sampleRate * 2.4);
+    const irBuf = pianoAudioCtx.createBuffer(2, irLen, pianoAudioCtx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+        const data = irBuf.getChannelData(ch);
+        for (let i = 0; i < irLen; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 2.6);
+    }
+    convolver.buffer = irBuf;
+
+    const wetGain = pianoAudioCtx.createGain();
+    wetGain.gain.setValueAtTime(0.36, now);
+
+    const toneFilter = pianoAudioCtx.createBiquadFilter();
+    toneFilter.type = 'lowpass';
+    toneFilter.frequency.setValueAtTime(2200, now);
+
+    toneFilter.connect(master);
+    toneFilter.connect(convolver);
+    convolver.connect(wetGain);
+    wetGain.connect(master);
+    master.connect(pianoAudioCtx.destination);
+
+    const progression = [
+        [220.00, 261.63, 329.63, 493.88],
+        [174.61, 220.00, 261.63, 440.00],
+        [261.63, 329.63, 392.00, 587.33],
+        [196.00, 246.94, 293.66, 493.88]
+    ];
+    const pattern = [0, 1, 2, 3, 2, 1];
+    let step = 0;
+
+    const playPianoNote = (freq, velocity, duration, delaySec = 0) => {
+        if (!state.musicOn || !pianoAudioCtx) return;
+        const t = pianoAudioCtx.currentTime + delaySec;
+        const osc1 = pianoAudioCtx.createOscillator();
+        const osc2 = pianoAudioCtx.createOscillator();
+        osc1.type = 'sine';
+        osc2.type = 'triangle';
+        osc1.frequency.setValueAtTime(freq, t);
+        osc2.frequency.setValueAtTime(freq * 2, t);
+        const overtoneGain = pianoAudioCtx.createGain();
+        overtoneGain.gain.setValueAtTime(0.14 * velocity, t);
+        overtoneGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.35);
+        const env = pianoAudioCtx.createGain();
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.linearRampToValueAtTime(velocity, t + 0.022);
+        env.gain.exponentialRampToValueAtTime(0.0008, t + duration);
+        osc1.connect(env);
+        osc2.connect(overtoneGain);
+        overtoneGain.connect(env);
+        env.connect(toneFilter);
+        osc1.start(t);
+        osc2.start(t);
+        osc1.stop(t + duration + 0.05);
+        osc2.stop(t + duration + 0.05);
+    };
+
+    const tick = () => {
+        if (!state.musicOn || !pianoAudioCtx) return;
+        const bar = Math.floor(step / 6) % progression.length;
+        const noteIdx = pattern[step % pattern.length];
+        const chord = progression[bar];
+        if (step % 6 === 0) playPianoNote(chord[0] * 0.5, 0.24, 3.8, 0);
+        playPianoNote(chord[noteIdx % chord.length], 0.19, 2.6, 0);
+        beatPulse = Math.min(1, beatPulse + 0.55);
+        if (step % 3 === 1) playPianoNote(chord[3] * (step % 2 === 0 ? 1 : 0.75), 0.11, 2.1, 0.18);
+        step++;
+    };
+
+    const intervalMs = state.musicTempo === 'flow' ? 460 : 680;
+    tick();
+    musicTimer = setInterval(tick, intervalMs);
+    pianoStopFn = () => {
+        clearInterval(musicTimer);
+        musicTimer = null;
+        if (!pianoAudioCtx) return;
+        const stopTime = pianoAudioCtx.currentTime;
+        try {
+            master.gain.cancelScheduledValues(stopTime);
+            master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), stopTime);
+            master.gain.exponentialRampToValueAtTime(0.0001, stopTime + 0.35);
+        } catch (_) {}
+        setTimeout(() => { try { master.disconnect(); } catch (_) {} }, 400);
+    };
+    return true;
+}
+
+function toggleMusic(btn) {
+    const label = document.getElementById('btnMusicLabel');
+    const eq = document.getElementById('miniEq');
+    if (!state.musicOn) {
+        state.musicOn = true;
+        if (label) label.textContent = 'müzik: açık';
+        btn.classList.add('accent-border', 'accent-text');
+        if (eq) { eq.classList.remove('hidden'); eq.classList.add('flex', 'eq-active'); }
+        if (!startEmotionalPianoTrack()) {
+            state.musicOn = false;
+            if (label) label.textContent = 'müzik: kapalı';
+            btn.classList.remove('accent-border', 'accent-text');
+            if (eq) { eq.classList.add('hidden'); eq.classList.remove('flex', 'eq-active'); }
+        }
+    } else {
+        state.musicOn = false;
+        if (pianoStopFn) { pianoStopFn(); pianoStopFn = null; }
+        if (label) label.textContent = 'müzik: kapalı';
+        btn.classList.remove('accent-border', 'accent-text');
+        if (eq) { eq.classList.add('hidden'); eq.classList.remove('flex', 'eq-active'); }
+    }
+}
+
+function initEvents() {
+    window.addEventListener('resize', resize);
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', resize);
+        window.visualViewport.addEventListener('scroll', resize);
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+        state.dragging = true;
+        state.lastX = e.clientX;
+        state.lastY = e.clientY;
+        butterflyTarget.pointerX = e.clientX / Math.max(1, width);
+        butterflyTarget.pointerY = e.clientY / Math.max(1, height);
+        spawnBurst(e.clientX, e.clientY);
+        canvas.setPointerCapture(e.pointerId);
+
+        clearTimeout(longPressTimer);
+        longPressTimer = setTimeout(() => {
+            if (!state.dragging) return;
+            const ndcX = (e.clientX / Math.max(1, width) - 0.5) * 2.0;
+            const ndcY = (0.5 - e.clientY / Math.max(1, height)) * 2.0;
+            const yaw = state.turn * Math.PI / 180;
+            const tilt = state.tilt * Math.PI / 180;
+            const cy = Math.cos(yaw), sy = Math.sin(yaw);
+            const cx = Math.cos(tilt), sx = Math.sin(tilt);
+            const viewSpanX = (CONFIG.VIEW_WIDTH * 0.72) * (state.distance / CONFIG.CAMERA_DISTANCE);
+            const viewSpanY = viewSpanX * (height / Math.max(1, width));
+            const camX = ndcX * viewSpanX;
+            const camY = ndcY * viewSpanY - CONFIG.CENTER_HEIGHT;
+            const camZ = 1.6;
+            const unTiltY = camY * cx + camZ * sx;
+            const unTiltZ = -camY * sx + camZ * cx;
+            const worldX = camX * cy - unTiltZ * sy;
+            const worldZ = camX * sy + unTiltZ * cy;
+
+            butterflyTarget.active = true;
+            butterflyTarget.x = worldX - CONFIG.BUTTERFLY_AT[0];
+            butterflyTarget.y = unTiltY - CONFIG.BUTTERFLY_AT[1];
+            butterflyTarget.z = worldZ - CONFIG.BUTTERFLY_AT[2];
+            pulseRings.push({ x: e.clientX, y: e.clientY, radius: 8, maxRadius: 68, life: 1.0, label: 'Kelebek buraya geldi' });
+        }, 550);
+    });
+    canvas.addEventListener('dblclick', (e) => spawnDoubleTapNote(e.clientX, e.clientY));
+    canvas.addEventListener('pointermove', (e) => {
+        butterflyTarget.pointerX = e.clientX / Math.max(1, width);
+        butterflyTarget.pointerY = e.clientY / Math.max(1, height);
+        if (!state.dragging) return;
+        clearTimeout(longPressTimer);
+        const dx = e.clientX - state.lastX;
+        const dy = e.clientY - state.lastY;
+        state.lastX = e.clientX;
+        state.lastY = e.clientY;
+        state.turn = (state.turn + dx * 0.45 + 360) % 360;
+        state.tilt = Math.max(-15, Math.min(75, state.tilt + dy * 0.25));
+    });
+    canvas.addEventListener('pointerup', () => { state.dragging = false; clearTimeout(longPressTimer); });
+    canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        state.distance = Math.max(9.0, Math.min(28.0, state.distance + e.deltaY * 0.01));
+    }, { passive: false });
+
+    const setToggleBtnStyle = (btn, active) => {
+        if (!btn) return;
+        btn.textContent = active ? 'Açık' : 'Kapalı';
+        btn.classList.toggle('accent-pill-active', active);
+        btn.classList.toggle('border-white/25', !active);
+        btn.classList.toggle('text-white/75', !active);
+    };
+
+    const btnElifled = document.getElementById('btnElifled');
+    btnElifled.addEventListener('click', () => {
+        state.elifledMode = !state.elifledMode;
+        btnElifled.textContent = state.elifledMode ? 'elifled mod: açık' : 'elifled mod: kapalı';
+        btnElifled.classList.toggle('accent-border', state.elifledMode);
+        btnElifled.classList.toggle('accent-text', state.elifledMode);
+        btnElifled.classList.toggle('accent-glow', state.elifledMode);
+        btnElifled.classList.toggle('border-white/30', !state.elifledMode);
+        btnElifled.classList.toggle('text-white/70', !state.elifledMode);
+    });
+
+    const btnMusic = document.getElementById('btnMusic');
+    btnMusic.addEventListener('click', () => toggleMusic(btnMusic));
+
+    const controlsMenu = document.getElementById('controlsMenu');
+    document.getElementById('btnMenu').addEventListener('click', () => controlsMenu.classList.toggle('hidden'));
+    document.getElementById('btnCloseMenu').addEventListener('click', () => controlsMenu.classList.add('hidden'));
+
+    const bloomSlider = document.getElementById('bloomSlider');
+    const bloomVal = document.getElementById('bloomVal');
+    bloomSlider.addEventListener('input', (e) => {
+        state.bloom = parseFloat(e.target.value);
+        bloomVal.textContent = `${Math.round(state.bloom * 100)}%`;
+    });
+
+    const breezeSlider = document.getElementById('breezeSlider');
+    const breezeVal = document.getElementById('breezeVal');
+    breezeSlider.addEventListener('input', (e) => {
+        state.breeze = parseFloat(e.target.value);
+        breezeVal.textContent = `${Math.round(state.breeze * 100)}%`;
+    });
+
+    const lightSlider = document.getElementById('lightSlider');
+    const lightVal = document.getElementById('lightVal');
+    const btnAmbientToggle = document.getElementById('btnAmbientToggle');
+    lightSlider.addEventListener('input', (e) => {
+        state.ambientIntensity = parseFloat(e.target.value);
+        lightVal.textContent = `${Math.round(state.ambientIntensity * 100)}%`;
+    });
+    btnAmbientToggle.addEventListener('click', () => {
+        state.ambientEnabled = !state.ambientEnabled;
+        setToggleBtnStyle(btnAmbientToggle, state.ambientEnabled);
+        btnAmbientToggle.classList.add('text-[11px]', 'px-2', 'py-0.5');
+    });
+
+    const presets = {
+        lily: { turn: 76, tilt: 44, distance: 12.2 },
+        top: { turn: 82, tilt: 68, distance: 15.5 },
+        ribbon: { turn: 12, tilt: 14, distance: 15.0 }
+    };
+    document.querySelectorAll('.cam-btn').forEach((camBtn) => {
+        camBtn.addEventListener('click', () => {
+            const p = presets[camBtn.dataset.cam];
+            if (!p) return;
+            camAnim = { t: 0, fromTurn: state.turn, toTurn: p.turn, fromTilt: state.tilt, toTilt: p.tilt, fromDist: state.distance, toDist: p.distance };
+        });
+    });
+
+    const btnCallButterfly = document.getElementById('btnCallButterfly');
+    btnCallButterfly.addEventListener('click', () => {
+        state.callButterfly = !state.callButterfly;
+        if (state.callButterfly) butterflyTarget.active = false;
+        setToggleBtnStyle(btnCallButterfly, state.callButterfly);
+    });
+
+    const btnPetalsRain = document.getElementById('btnPetalsRain');
+    btnPetalsRain.addEventListener('click', () => {
+        state.petalsRain = !state.petalsRain;
+        setToggleBtnStyle(btnPetalsRain, state.petalsRain);
+    });
+
+    const focusVignette = document.getElementById('focusVignette');
+    const btnFocusMode = document.getElementById('btnFocusMode');
+    btnFocusMode.addEventListener('click', () => {
+        state.focusMode = !state.focusMode;
+        if (focusVignette) focusVignette.classList.toggle('hidden', !state.focusMode);
+        setToggleBtnStyle(btnFocusMode, state.focusMode);
+    });
+
+    const btnPhotoMode = document.getElementById('btnPhotoMode');
+    const btnExitPhotoMode = document.getElementById('btnExitPhotoMode');
+    const togglePhotoMode = () => {
+        state.photoMode = !state.photoMode;
+        document.body.classList.toggle('ui-hidden', state.photoMode);
+        if (btnExitPhotoMode) btnExitPhotoMode.classList.toggle('hidden', !state.photoMode);
+    };
+    btnPhotoMode.addEventListener('click', togglePhotoMode);
+    btnExitPhotoMode.addEventListener('click', togglePhotoMode);
+
+    document.getElementById('btnDownloadPng').addEventListener('click', () => {
+        try {
+            const link = document.createElement('a');
+            link.download = 'elifin_buketi.png';
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        } catch (_) {}
+    });
+
+    document.querySelectorAll('.tempo-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            state.musicTempo = btn.dataset.tempo || 'calm';
+            document.querySelectorAll('.tempo-btn').forEach((b) => {
+                b.classList.remove('accent-pill-active', 'font-semibold');
+                b.classList.add('border-white/20', 'text-white/75');
+            });
+            btn.classList.remove('border-white/20', 'text-white/75');
+            btn.classList.add('accent-pill-active', 'font-semibold');
+            if (state.musicOn) {
+                if (pianoStopFn) { pianoStopFn(); pianoStopFn = null; }
+                startEmotionalPianoTrack();
+            }
+        });
+    });
+
+    document.querySelectorAll('.palette-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            applyPalette(btn.dataset.palette || 'classic');
+            document.querySelectorAll('.palette-btn').forEach((b) => {
+                b.classList.remove('accent-pill-active', 'font-semibold');
+                b.classList.add('border-white/20', 'text-white/75');
+            });
+            btn.classList.remove('border-white/20', 'text-white/75');
+            btn.classList.add('accent-pill-active', 'font-semibold');
+        });
+    });
+
+    const noteCard = document.getElementById('noteCard');
+    document.getElementById('btnNote').addEventListener('click', () => noteCard.classList.toggle('hidden'));
+    document.getElementById('btnCloseNote').addEventListener('click', () => noteCard.classList.add('hidden'));
+
+    const btnAutoRotate = document.getElementById('btnAutoRotate');
+    btnAutoRotate.addEventListener('click', () => {
+        state.autoRotate = !state.autoRotate;
+        setToggleBtnStyle(btnAutoRotate, state.autoRotate);
+    });
+
+    document.querySelectorAll('.mood-btn').forEach((moodBtn) => {
+        moodBtn.addEventListener('click', () => {
+            state.mood = moodBtn.dataset.mood || 'pure';
+            document.querySelectorAll('.mood-btn').forEach((b) => {
+                b.classList.remove('accent-pill-active', 'font-semibold');
+                b.classList.add('border-white/20', 'text-white/75');
+            });
+            moodBtn.classList.remove('border-white/20', 'text-white/75');
+            moodBtn.classList.add('accent-pill-active', 'font-semibold');
+        });
+    });
+
+    const btnReset = document.getElementById('btnReset');
+    btnReset.addEventListener('click', () => {
+        state.turn = CONFIG.TURN; state.tilt = CONFIG.CAMERA_TILT; state.distance = CONFIG.CAMERA_DISTANCE;
+        state.bloom = 0.98; state.breeze = 0.25; state.ambientEnabled = true; state.ambientIntensity = 1.0;
+        state.callButterfly = false; state.secretRain = false;
+        state.petalsRain = false; state.focusMode = false;
+        if (focusVignette) focusVignette.classList.add('hidden');
+        setToggleBtnStyle(btnCallButterfly, false);
+        setToggleBtnStyle(btnPetalsRain, false);
+        setToggleBtnStyle(btnFocusMode, false);
+        setToggleBtnStyle(btnAmbientToggle, true);
+        btnAmbientToggle.classList.add('text-[11px]', 'px-2', 'py-0.5');
+        butterflyTarget.active = false; butterflyTarget.x = 0; butterflyTarget.y = 0; butterflyTarget.z = 0;
+        state.mood = 'pure';
+        bloomSlider.value = '0.98'; bloomVal.textContent = '98%';
+        breezeSlider.value = '0.25'; breezeVal.textContent = '25%';
+        lightSlider.value = '1.0'; lightVal.textContent = '100%';
+    });
+
+    const btnMadeByFurkan = document.getElementById('btnMadeByFurkan');
+    const secretPhotoModal = document.getElementById('secretPhotoModal');
+    const secretPhotoImg = document.getElementById('secretPhotoImg');
+    const secretPhotoFallback = document.getElementById('secretPhotoFallback');
+    const btnCloseSecretPhoto = document.getElementById('btnCloseSecretPhoto');
+
+    const closeSecretPhoto = () => {
+        if (secretPhotoModal) secretPhotoModal.classList.add('hidden');
+    };
+
+    if (secretPhotoImg && secretPhotoFallback) {
+        secretPhotoImg.addEventListener('error', () => {
+            secretPhotoImg.classList.add('hidden');
+            secretPhotoFallback.classList.remove('hidden');
+        });
+        secretPhotoImg.addEventListener('load', () => {
+            secretPhotoImg.classList.remove('hidden');
+            secretPhotoFallback.classList.add('hidden');
+        });
+    }
+
+    if (btnMadeByFurkan && secretPhotoModal) {
+        btnMadeByFurkan.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const now = Date.now();
+            signatureClickTimes = signatureClickTimes.filter((t) => now - t < 1400);
+            signatureClickTimes.push(now);
+            if (signatureClickTimes.length >= 3) {
+                signatureClickTimes = [];
+                if (secretPhotoImg && secretPhotoImg.complete && secretPhotoImg.naturalWidth === 0) {
+                    secretPhotoImg.classList.add('hidden');
+                    if (secretPhotoFallback) secretPhotoFallback.classList.remove('hidden');
+                }
+                secretPhotoModal.classList.remove('hidden');
+            }
+        });
+    }
+    if (btnCloseSecretPhoto) btnCloseSecretPhoto.addEventListener('click', closeSecretPhoto);
+    if (secretPhotoModal) secretPhotoModal.addEventListener('click', (e) => { if (e.target === secretPhotoModal) closeSecretPhoto(); });
+
+    window.addEventListener('keydown', (e) => {
+        if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT')) return;
+        if (e.key === 'Escape') {
+            closeSecretPhoto();
+        } else if (e.code === 'Space') {
+            e.preventDefault();
+            btnAutoRotate.click();
+        } else if (e.key === 'm' || e.key === 'M') {
+            btnMusic.click();
+        } else if (e.key === 'r' || e.key === 'R') {
+            btnReset.click();
+        } else if (e.key === 'e' || e.key === 'E') {
+            btnElifled.click();
+        } else if (e.key === 'h' || e.key === 'H') {
+            togglePhotoMode();
+        }
+    });
+}
+
+let bootStarted = false;
+function startBouquetApp() {
+    if (bootStarted) return;
+    bootStarted = true;
+    const sceneCanvas = document.getElementById('sceneCanvas');
+    const loading = document.getElementById('loading');
+    const hideLoading = () => {
+        if (!loading) return;
+        loading.style.opacity = '0';
+        loading.style.pointerEvents = 'none';
+        setTimeout(() => { try { loading.remove(); } catch (_) {} }, 250);
+    };
+    try {
+        resize();
+        initEvents();
+        if (!sceneData) sceneData = buildSceneData();
+        if (sceneCanvas) sceneCanvas.classList.add('cinematic-enter');
+        renderFrame();
+        hideLoading();
+    } catch (err) {
+        if (loading) {
+            loading.style.opacity = '1';
+            loading.innerHTML = '<div class="accent-text text-xs px-4 text-center">Başlatma hatası: ' + (err && err.message ? err.message : 'Bilinmeyen hata') + '</div>';
+        }
+    }
+}
+
+if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', startBouquetApp, { once: true });
+} else {
+    startBouquetApp();
+}
+window.addEventListener('load', startBouquetApp, { once: true });
+setTimeout(startBouquetApp, 300);
+</script>
+</body>
+</html>
